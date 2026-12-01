@@ -5,7 +5,7 @@ Separate origin, identity and database from the user API (ADR-04, ADR-05).
 Nothing here is deployed; there is no production provider, region or domain yet.
 
 - `api/` NestJS 11 admin API under `/admin/v1` (admin OpenAPI 0.3 draft), PostgreSQL 16.
-- `web/` admin web client (later slice).
+- `web/` React admin web client (S5-01c), see `web/README.md`.
 
 ## api
 
