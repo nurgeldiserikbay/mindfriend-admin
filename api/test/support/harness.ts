@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { execFileSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -28,6 +28,15 @@ function url(user: string, db: string): string {
   u.pathname = `/${db}`;
   return u.toString();
 }
+
+/** Test-only Ed25519 content key, generated per process. */
+const contentKey = generateKeyPairSync('ed25519');
+export const CONTENT_KEY_ID = 'test-1';
+export const CONTENT_PUBLIC_KEYS: Record<string, string> = {
+  [CONTENT_KEY_ID]: contentKey.publicKey
+    .export({ format: 'der', type: 'spki' })
+    .toString('base64'),
+};
 
 export interface TestApp {
   root: Client;
@@ -78,6 +87,10 @@ export async function createTestApp(
     ADMIN_ORIGIN: ORIGIN,
     ADMIN_IP_CHALLENGES_PER_10MIN: '10000',
     ADMIN_IP_VERIFIES_PER_10MIN: '10000',
+    CONTENT_SIGNING_KEY: contentKey.privateKey
+      .export({ format: 'der', type: 'pkcs8' })
+      .toString('base64'),
+    CONTENT_SIGNING_KEY_ID: CONTENT_KEY_ID,
     ...env,
   });
   const database = Database.connect(apiUrl);

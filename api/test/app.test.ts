@@ -43,6 +43,8 @@ test('config refuses http origins in production and mismatched RP IDs', () => {
     ADMIN_DIGEST_KEY: randomBytes(32).toString('base64'),
     ADMIN_RP_ID: 'admin.example.test',
     ADMIN_ORIGIN: 'https://admin.example.test',
+    CONTENT_SIGNING_KEY: 'x',
+    CONTENT_SIGNING_KEY_ID: 'k1',
   };
   expect(() =>
     loadConfig({
@@ -55,4 +57,7 @@ test('config refuses http origins in production and mismatched RP IDs', () => {
     /RP_ID/,
   );
   expect(loadConfig(base).ADMIN_IDLE_MS).toBe(15 * 60_000);
+  expect(() => loadConfig({ ...base, NODE_ENV: 'production' })).toThrow(
+    /owner decision/,
+  );
 });

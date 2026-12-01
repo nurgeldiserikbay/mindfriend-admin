@@ -174,6 +174,12 @@ const MATRIX: {
     allowed: ['support'],
   },
   { name: 'health', method: 'get', path: '/health', allowed: ROLES },
+  {
+    name: 'catalog release',
+    method: 'get',
+    path: '/catalog/releases/latest',
+    allowed: ['publisher', 'security_admin', 'auditor'],
+  },
 ];
 
 describe('PERM01 role/action matrix', () => {

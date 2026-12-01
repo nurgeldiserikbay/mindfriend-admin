@@ -20,7 +20,9 @@ import { idempotent } from '../common/idempotency';
 import { parse, parseId } from '../common/validation';
 import { Config } from '../config';
 import { Database, Db } from '../db/database';
-import { CONFIG, DATABASE } from '../tokens';
+import { CONFIG, DATABASE, SIGNER } from '../tokens';
+import { writeRelease } from '../catalog/catalog';
+import type { ContentSigner } from '../catalog/signer';
 import { DraftBody, ListQuery, Review, Transition } from './schemas';
 import { z } from 'zod';
 
@@ -78,8 +80,13 @@ export class ContentController {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(CONFIG) private readonly config: Config,
+    @Inject(SIGNER) private readonly signer: ContentSigner,
     private readonly sessions: SessionService,
   ) {}
+
+  private release(c: Db) {
+    return writeRelease(c, this.signer, this.config.CATALOG_TTL_MS);
+  }
 
   private async lock(c: Db, id: string): Promise<Row> {
     const r = (
@@ -578,6 +585,7 @@ export class ContentController {
           )
         ).rows[0]!;
         await this.event(c, n, ctx.adminId, 'publish', b.reason);
+        await this.release(c);
         return { data: view(n) };
       },
     );
@@ -633,6 +641,8 @@ export class ContentController {
           )
         ).rows[0]!;
         await this.event(c, n, ctx.adminId, action, b.reason);
+        // Only a change to the live catalog needs a new signed release.
+        if (r.status !== 'approved') await this.release(c);
         return { data: view(n) };
       },
     );
