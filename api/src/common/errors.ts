@@ -18,6 +18,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Refused for separation of duties: audited as denied, then returned. */
+export class Refusal extends ApiError {}
+
 export const Errors = {
   unauthenticated: () =>
     new ApiError(401, 'unauthenticated', 'Authentication required'),

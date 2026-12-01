@@ -22,6 +22,9 @@ const schema = z.object({
   ADMIN_STEP_UP_MS: ms.default(5 * 60_000),
   ADMIN_CHALLENGE_MS: ms.default(5 * 60_000),
   ADMIN_ENROLLMENT_MS: ms.default(24 * 3600_000),
+  ADMIN_ROLE_PROPOSAL_MS: ms.default(24 * 3600_000),
+  /** Review approvals expire (doc 29); 180 days is a proposal. */
+  ADMIN_REVIEW_TTL_MS: ms.default(180 * 24 * 3600_000),
   ADMIN_IP_CHALLENGES_PER_10MIN: z.coerce.number().int().positive().default(30),
   ADMIN_IP_VERIFIES_PER_10MIN: z.coerce.number().int().positive().default(60),
   DB_PROBE_TIMEOUT_MS: ms.default(1000),
