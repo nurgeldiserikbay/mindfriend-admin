@@ -274,3 +274,42 @@ export async function inviteAndEnroll(
   if (r.status !== 200) throw new Error(`enroll ${r.status}`);
   return { ...target, key };
 }
+
+export type RoleName =
+  | 'editor'
+  | 'reviewer'
+  | 'publisher'
+  | 'security_admin'
+  | 'auditor'
+  | 'support';
+
+/**
+ * Fixture shortcut: an enrolled, signed-in admin with the given roles and
+ * qualifications inserted directly (role proposals are tested via the API).
+ */
+export async function staff(
+  t: TestApp,
+  a: Session,
+  b: Session,
+  roles: RoleName[],
+  quals: { kind: 'clinical' | 'license' | 'locale'; locale?: string }[] = [],
+): Promise<Session> {
+  await stepUp(t, a);
+  await stepUp(t, b);
+  const admin = await inviteAndEnroll(t, a, b);
+  for (const r of roles) {
+    await t.root.query(
+      'INSERT INTO admin_role(admin_id, role) VALUES ($1, $2)',
+      [admin.id, r],
+    );
+  }
+  for (const q of quals) {
+    await t.root.query(
+      'INSERT INTO reviewer_qualification(admin_id, kind, locale, granted_by) VALUES ($1, $2, $3, $4)',
+      [admin.id, q.kind, q.locale ?? '*', a.admin.id],
+    );
+  }
+  return signIn(t, admin);
+}
+
+export const idem = () => randomUUID();

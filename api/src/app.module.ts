@@ -2,6 +2,9 @@ import { DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { AdminsController } from './admins/admins.controller';
 import { AuthController } from './auth/auth.controller';
+import { ContentController } from './content/content.controller';
+import { RolesController } from './roles/roles.controller';
+import { OperationsController } from './support/support.controller';
 import { EnrollmentController } from './auth/enrollment.controller';
 import { SessionService } from './auth/session.service';
 import { ErrorFilter } from './common/errors';
@@ -27,6 +30,9 @@ export class AppModule {
         AuthController,
         EnrollmentController,
         AdminsController,
+        RolesController,
+        ContentController,
+        OperationsController,
       ],
       providers: [
         { provide: CONFIG, useValue: deps.config },
