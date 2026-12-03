@@ -1,5 +1,6 @@
 import { canonicalJson } from '../common/canonical';
 import type { Db } from '../db/database';
+import type { CardBody } from '../content/schemas';
 import type { ContentSigner } from './signer';
 
 export const CATALOG_FORMAT = 'mindfriend.catalog/1';
@@ -13,6 +14,8 @@ export interface CatalogPackage {
   manifestHash: string;
   title: string;
   cardIds: string[];
+  /** C56: card text under the release signature; absent for drafts made before card bodies. */
+  cards?: CardBody[];
   publishedAt: string;
   approvalExpiresAt: string;
 }
@@ -76,11 +79,12 @@ export async function writeRelease(
       manifest_hash: string;
       title: string;
       card_ids: string[];
+      cards: CardBody[];
       published_at: Date;
       approval_expires_at: Date;
     }>(
       `SELECT p.program_id, p.locale, p.revision, p.draft_id, p.content_hash, p.manifest_hash,
-              d.title, d.card_ids, p.published_at,
+              d.title, d.card_ids, d.cards, p.published_at,
               (SELECT min(r.expires_at) FROM draft_review r
                 WHERE r.draft_id = p.draft_id AND r.revision = p.revision
                   AND r.content_hash = p.content_hash AND r.decision = 'approve') AS approval_expires_at
@@ -116,6 +120,7 @@ export async function writeRelease(
       manifestHash: p.manifest_hash,
       title: p.title,
       cardIds: p.card_ids,
+      ...(p.cards.length > 0 ? { cards: p.cards } : {}),
       publishedAt: p.published_at.toISOString(),
       approvalExpiresAt: p.approval_expires_at.toISOString(),
     })),

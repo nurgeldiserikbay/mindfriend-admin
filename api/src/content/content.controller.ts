@@ -23,7 +23,7 @@ import { Database, Db } from '../db/database';
 import { CONFIG, DATABASE, SIGNER } from '../tokens';
 import { writeRelease } from '../catalog/catalog';
 import type { ContentSigner } from '../catalog/signer';
-import { DraftBody, ListQuery, Review, Transition } from './schemas';
+import { CardBody, DraftBody, ListQuery, Review, Transition } from './schemas';
 import { z } from 'zod';
 
 type Status =
@@ -44,6 +44,7 @@ interface Row {
   content_hash: string;
   title: string;
   card_ids: string[];
+  cards: CardBody[];
   author_id: string;
   status: Status;
 }
@@ -58,7 +59,7 @@ export const contentHash = (b: z.infer<typeof DraftBody>) =>
         programId: b.programId,
         locale: b.locale,
         title: b.title,
-        cardIds: b.cardIds,
+        cards: b.cards,
       }),
     )
     .digest('hex');
@@ -91,7 +92,7 @@ export class ContentController {
   private async lock(c: Db, id: string): Promise<Row> {
     const r = (
       await c.query<Row>(
-        `SELECT id, program_id, locale, revision, content_hash, title, card_ids, author_id, status
+        `SELECT id, program_id, locale, revision, content_hash, title, card_ids, cards, author_id, status
            FROM content_draft WHERE id = $1 FOR UPDATE`,
         [id],
       )
@@ -167,7 +168,7 @@ export class ContentController {
     const id = parseId(rawId);
     const r = (
       await this.db.pool.query<Row>(
-        `SELECT id, program_id, locale, revision, content_hash, title, card_ids, author_id, status
+        `SELECT id, program_id, locale, revision, content_hash, title, card_ids, cards, author_id, status
            FROM content_draft WHERE id = $1`,
         [id],
       )
@@ -189,7 +190,7 @@ export class ContentController {
         programId: r.program_id,
         locale: r.locale,
         title: r.title,
-        cardIds: r.card_ids,
+        cards: r.cards,
         authorId: r.author_id,
         reviews: reviews.rows.map((x) => ({
           kind: x.kind,
@@ -220,16 +221,17 @@ export class ContentController {
       async (c) => {
         const r = (
           await c.query<Row>(
-            `INSERT INTO content_draft(id, program_id, locale, revision, content_hash, title, card_ids, author_id, status)
-           VALUES ($1, $2, $3, 1, $4, $5, $6, $7, 'draft')
-           RETURNING id, program_id, locale, revision, content_hash, title, card_ids, author_id, status`,
+            `INSERT INTO content_draft(id, program_id, locale, revision, content_hash, title, card_ids, cards, author_id, status)
+           VALUES ($1, $2, $3, 1, $4, $5, $6, $7::jsonb, $8, 'draft')
+           RETURNING id, program_id, locale, revision, content_hash, title, card_ids, cards, author_id, status`,
             [
               randomUUID(),
               b.programId,
               b.locale,
               contentHash(b),
               b.title,
-              b.cardIds,
+              b.cards.map((x) => x.id),
+              JSON.stringify(b.cards),
               ctx.adminId,
             ],
           )
@@ -289,10 +291,16 @@ export class ContentController {
         const n = (
           await c.query<Row>(
             `UPDATE content_draft SET revision = revision + 1, content_hash = $2, title = $3,
-             card_ids = $4, status = 'draft', updated_at = now()
+             card_ids = $4, cards = $5::jsonb, status = 'draft', updated_at = now()
            WHERE id = $1
-           RETURNING id, program_id, locale, revision, content_hash, title, card_ids, author_id, status`,
-            [id, hash, b.title, b.cardIds],
+           RETURNING id, program_id, locale, revision, content_hash, title, card_ids, cards, author_id, status`,
+            [
+              id,
+              hash,
+              b.title,
+              b.cards.map((x) => x.id),
+              JSON.stringify(b.cards),
+            ],
           )
         ).rows[0]!;
         await this.event(c, n, ctx.adminId, 'edit', null);
@@ -331,7 +339,7 @@ export class ContentController {
             'Only a draft can be submitted',
           );
         }
-        if (r.card_ids.length === 0) {
+        if (r.cards.length === 0) {
           throw Errors.conflict(
             'incomplete',
             'Add at least one card before submitting',
@@ -340,7 +348,7 @@ export class ContentController {
         const n = (
           await c.query<Row>(
             `UPDATE content_draft SET status = 'submitted', updated_at = now() WHERE id = $1
-           RETURNING id, program_id, locale, revision, content_hash, title, card_ids, author_id, status`,
+           RETURNING id, program_id, locale, revision, content_hash, title, card_ids, cards, author_id, status`,
             [id],
           )
         ).rows[0]!;
@@ -451,7 +459,7 @@ export class ContentController {
         const n = (
           await c.query<Row>(
             `UPDATE content_draft SET status = $2, updated_at = now() WHERE id = $1
-           RETURNING id, program_id, locale, revision, content_hash, title, card_ids, author_id, status`,
+           RETURNING id, program_id, locale, revision, content_hash, title, card_ids, cards, author_id, status`,
             [id, status],
           )
         ).rows[0]!;
@@ -580,7 +588,7 @@ export class ContentController {
         const n = (
           await c.query<Row>(
             `UPDATE content_draft SET status = 'published', updated_at = now() WHERE id = $1
-           RETURNING id, program_id, locale, revision, content_hash, title, card_ids, author_id, status`,
+           RETURNING id, program_id, locale, revision, content_hash, title, card_ids, cards, author_id, status`,
             [id],
           )
         ).rows[0]!;
@@ -636,7 +644,7 @@ export class ContentController {
         const n = (
           await c.query<Row>(
             `UPDATE content_draft SET status = $2, updated_at = now() WHERE id = $1
-           RETURNING id, program_id, locale, revision, content_hash, title, card_ids, author_id, status`,
+           RETURNING id, program_id, locale, revision, content_hash, title, card_ids, cards, author_id, status`,
             [id, target],
           )
         ).rows[0]!;

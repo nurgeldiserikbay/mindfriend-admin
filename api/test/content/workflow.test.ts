@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  card,
   createTestApp,
   idem,
   P,
@@ -54,7 +55,7 @@ const body = (over: Record<string, unknown> = {}) => ({
   programId: 'P02',
   locale: 'ru',
   title: 'Синтетическая программа (тест)',
-  cardIds: ['C01', 'C02'],
+  cards: [card('C01', 1), card('C02', 2)],
   ...over,
 });
 
@@ -167,6 +168,60 @@ describe('draft lifecycle (doc 29)', () => {
       .set('If-Match', d.hash)
       .send(body({ title: 'Ещё раз' }));
     expect(again.body.code).toBe('stale_revision');
+  });
+
+  test('C56 card bodies: detail returns them; a text edit is a new revision', async () => {
+    const d = await create();
+    const detail = await read(t, clinical, `/drafts/${d.id}`);
+    expect(detail.body.data.cards).toEqual([card('C01', 1), card('C02', 2)]);
+    expect(detail.body.data.cardIds).toBeUndefined();
+    const edited = await t
+      .http()
+      .patch(`${P}/drafts/${d.id}`)
+      .set('Cookie', editor.cookie)
+      .set('Origin', t.config.ADMIN_ORIGIN)
+      .set('X-CSRF-Token', editor.csrf)
+      .set('Idempotency-Key', idem())
+      .set('If-Match', `"${d.hash}"`)
+      .send(
+        body({
+          cards: [
+            card('C01', 1, { instruction: 'Другая тестовая инструкция.' }),
+            card('C02', 2),
+          ],
+        }),
+      );
+    expect(edited.body.data.revision).toBe(2);
+    expect(edited.body.data.hash).not.toBe(d.hash);
+    const row = await t.root.query(
+      'SELECT card_ids FROM content_draft WHERE id = $1',
+      [d.id],
+    );
+    expect(row.rows[0].card_ids).toEqual(['C01', 'C02']);
+  });
+
+  test('C56 card bodies are validated: plain text, unique ids and numbers, ranges', async () => {
+    const bad = async (cards: unknown[]) =>
+      (
+        await write(t, editor, 'post', '/drafts')
+          .set('Idempotency-Key', idem())
+          .send(body({ cards }))
+      ).status;
+    expect(await bad([card('C01', 1), card('C01', 2)])).toBe(422);
+    expect(await bad([card('C01', 1), card('C02', 1)])).toBe(422);
+    expect(
+      await bad([card('C01', 1, { durationMin: 5, durationMax: 3 })]),
+    ).toBe(422);
+    expect(await bad([card('C01', 1, { instruction: '<b>x</b>' })])).toBe(422);
+    expect(await bad([card('C01', 1, { stage: 'other' })])).toBe(422);
+    expect(await bad([card('C01', 1, { methodId: 'X1' })])).toBe(422);
+    expect(await bad([card('C01', 1, { extra: 1 })])).toBe(422);
+    expect(await bad([card('C01', 1, { sourceIds: ['E01', 'E01'] })])).toBe(
+      422,
+    );
+    // An empty draft is allowed but cannot be submitted.
+    const empty = await create(editor, { cards: [] });
+    expect((await act(editor, empty, 'submit')).body.code).toBe('incomplete');
   });
 
   test('ADM03 a missing locale approval blocks publication', async () => {

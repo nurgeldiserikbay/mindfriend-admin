@@ -326,3 +326,18 @@ export async function staff(
 }
 
 export const idem = () => randomUUID();
+
+/** C56: a synthetic card body (no real content or personal data). */
+export const card = (id: string, number: number, over: object = {}) => ({
+  id,
+  number,
+  stage: 'selection',
+  methodId: 'M01',
+  title: `Синтетическая карточка ${id}`,
+  instruction: 'Тестовая инструкция без смысла.',
+  completionArtifact: 'Одна запись',
+  durationMin: 2,
+  durationMax: 10,
+  sourceIds: ['E01'],
+  ...over,
+});
