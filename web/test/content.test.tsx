@@ -13,6 +13,19 @@ const OTHER = '00000000-0000-4000-8000-000000000002';
 const DRAFT = '00000000-0000-4000-8000-0000000000d1';
 const hash = 'a'.repeat(64);
 
+const card = (id: string, number: number) => ({
+  id,
+  number,
+  stage: 'selection',
+  methodId: 'M01',
+  title: `Синтетическая карточка ${id}`,
+  instruction: 'Тестовая инструкция.',
+  completionArtifact: 'Одна запись',
+  durationMin: 2,
+  durationMax: 10,
+  sourceIds: ['E01'],
+});
+
 const draft = (over: Record<string, unknown> = {}) => ({
   data: {
     id: DRAFT,
@@ -22,7 +35,7 @@ const draft = (over: Record<string, unknown> = {}) => ({
     programId: 'P02',
     locale: 'ru',
     title: 'Сон',
-    cardIds: ['C1', 'C2'],
+    cards: [card('C1', 1), card('C2', 2)],
     authorId: OTHER,
     reviews: [
       {
@@ -212,7 +225,58 @@ describe('editor (A04)', () => {
       programId: 'P02',
       locale: 'ru',
       title: 'Сон и отдых',
-      cardIds: ['C1', 'C2'],
+      cards: [card('C1', 1), card('C2', 2)],
+    });
+  });
+
+  it('C56 reviewers read the card texts; an editor adds a card with all fields', async () => {
+    const { user, calls } = await open(
+      ['editor'],
+      {
+        'PATCH /drafts/:id': () => ({
+          json: { data: { id: DRAFT, revision: 4, hash, status: 'draft' } },
+        }),
+      },
+      draft({ status: 'draft', authorId: ADMIN_ID }),
+    );
+    const texts = screen.getByRole('region', { name: 'Тексты карточек' });
+    expect(
+      within(texts).getByText('Синтетическая карточка C1', { exact: false }),
+    ).toBeInTheDocument();
+    expect(within(texts).getAllByText('Тестовая инструкция.')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Изменить' }));
+    await user.click(screen.getByRole('button', { name: 'Добавить карточку' }));
+    const third = screen.getByRole('group', { name: 'Карточка 3' });
+    await user.type(within(third).getByLabelText('Код'), 'c3');
+    await user.type(within(third).getByLabelText('Метод'), 'm02');
+    await user.type(
+      within(third).getByLabelText('Заголовок карточки'),
+      'Третья',
+    );
+    await user.type(within(third).getByLabelText('Инструкция'), 'Сделать шаг.');
+    await user.type(within(third).getByLabelText('Итог выполнения'), 'Шаг');
+    await user.type(
+      within(third).getByLabelText('Источники (через запятую)'),
+      'e01, e03',
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Сохранить изменения' }),
+    );
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === 'PATCH')).toBe(true),
+    );
+    const patch = calls.find((c) => c.method === 'PATCH')!;
+    expect((patch.body as { cards: unknown[] }).cards[2]).toEqual({
+      id: 'C3',
+      number: 3,
+      stage: 'selection',
+      methodId: 'M02',
+      title: 'Третья',
+      instruction: 'Сделать шаг.',
+      completionArtifact: 'Шаг',
+      durationMin: 2,
+      durationMax: 10,
+      sourceIds: ['E01', 'E03'],
     });
   });
 });

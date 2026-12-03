@@ -72,8 +72,12 @@ user API is unspecified.
 - C54 Admin restoration after suspension needs a dual-control operation.
 - C55 Support ticket intake from the user API is not specified; tickets have
   no table in the reference DDL.
-- C56 Draft content is `title` plus `cardIds`; card bodies and the safety
-  resource directory (A10) have no admin schema yet.
+- C56 Card bodies decided 2026-12-03 (migration 0004): a draft is `title`
+  plus `cards`, each with the app catalog fields (id, number, stage,
+  methodId, title, instruction, completionArtifact, durationMin/Max,
+  sourceIds), plain text only. The hash covers every field; the signed
+  release package carries `cards`. The safety resource directory (A10) has
+  no admin schema yet.
 - C57 `GET /audit` `actorId` must be nullable (failed logins have no actor).
 - C58 `revision_review` FK `(revision_id, content_hash)` cannot coexist with
   in-place revision bumps; reviews store revision and hash and are matched

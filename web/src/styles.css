@@ -186,3 +186,6 @@ dd {
     grid-template-columns: 1fr;
   }
 }
+.card-body .instruction {
+  white-space: pre-wrap;
+}

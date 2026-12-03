@@ -1,4 +1,5 @@
 import {
+  card,
   CONTENT_PUBLIC_KEYS,
   createTestApp,
   idem,
@@ -58,7 +59,12 @@ const act = (
 async function published(programId: string, locale = 'ru'): Promise<D> {
   const r = await write(t, editor, 'post', '/drafts')
     .set('Idempotency-Key', idem())
-    .send({ programId, locale, title: `Тест ${programId}`, cardIds: ['C01'] });
+    .send({
+      programId,
+      locale,
+      title: `Тест ${programId}`,
+      cards: [card('C01', 1)],
+    });
   const d: D = r.body.data;
   await act(editor, d, 'submit');
   const kinds = ['clinical', 'license', 'locale'];
@@ -112,6 +118,7 @@ describe('signed catalog (ADR-14, SEC07)', () => {
         draftId: d.id,
         contentHash: d.hash,
         cardIds: ['C01'],
+        cards: [card('C01', 1)],
       }),
     ]);
     expect(Date.parse(r.doc.packages[0]!.approvalExpiresAt)).toBeGreaterThan(

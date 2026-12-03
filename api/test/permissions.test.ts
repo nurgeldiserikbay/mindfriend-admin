@@ -61,14 +61,14 @@ const MATRIX: {
     name: 'create draft',
     method: 'post',
     path: '/drafts',
-    body: { programId: 'P01', locale: 'en', title: 't', cardIds: [] },
+    body: { programId: 'P01', locale: 'en', title: 't', cards: [] },
     allowed: ['editor'],
   },
   {
     name: 'edit draft',
     method: 'patch',
     path: `/drafts/${id}`,
-    body: { programId: 'P01', locale: 'en', title: 't', cardIds: [] },
+    body: { programId: 'P01', locale: 'en', title: 't', cards: [] },
     allowed: ['editor'],
   },
   {

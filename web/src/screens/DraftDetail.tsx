@@ -3,7 +3,7 @@ import { hasRole, useApp } from '../context';
 import { statusNames } from '../messages';
 import { useLoad } from '../useLoad';
 import { useWrite } from '../useWrite';
-import { DraftEditor } from './DraftEditor';
+import { type CardBody, DraftEditor, stageNames } from './DraftEditor';
 import { ErrorText, fmt, Loading, Panel } from './common';
 
 interface Draft {
@@ -14,7 +14,7 @@ interface Draft {
   programId: string;
   locale: 'ru' | 'kk' | 'en';
   title: string;
-  cardIds: string[];
+  cards: CardBody[];
   authorId: string;
   reviews: {
     kind: string;
@@ -62,9 +62,27 @@ export function DraftDetail({ id }: { id: string }) {
                 {d.revision} · <code>{d.hash.slice(0, 12)}</code>
               </dd>
               <dt>Карточки</dt>
-              <dd>{d.cardIds.join(', ') || '—'}</dd>
+              <dd>{d.cards.length || '—'}</dd>
             </dl>
           </Panel>
+          {d.cards.length > 0 && (
+            <Panel title="Тексты карточек">
+              {d.cards.map((c) => (
+                <article key={c.id} className="card-body" aria-label={c.id}>
+                  <h3>
+                    {c.number}. {c.title} <code>{c.id}</code>
+                  </h3>
+                  <p className="instruction">{c.instruction}</p>
+                  <p className="hint">
+                    {stageNames[c.stage]} · {c.methodId} · {c.durationMin}–
+                    {c.durationMax} мин · итог: {c.completionArtifact}
+                    {c.sourceIds.length > 0 &&
+                      ` · источники: ${c.sourceIds.join(', ')}`}
+                  </p>
+                </article>
+              ))}
+            </Panel>
+          )}
           <Panel title="Рецензии текущей ревизии">
             {d.reviews.length === 0 ? (
               <p>Рецензий нет.</p>
