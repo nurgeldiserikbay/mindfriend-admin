@@ -179,4 +179,58 @@ describe('role proposals (doc 31)', () => {
       suspended: expect.any(Boolean),
     });
   });
+
+  test('C62 pending approvals: only what the caller may approve, no secrets', async () => {
+    await fresh(a, b);
+    const c = await staff(t, a, b, ['security_admin']);
+    await fresh(a, b, c);
+    const x = await createAdmin(t, a);
+    const inv = await write(t, a, 'post', '/auth/invitations').send({
+      targetId: x.id,
+    });
+    const role = await propose(a, c.admin.id, 'editor');
+    const ids = (s: Session) =>
+      read(t, s, '/approvals').then(
+        (r) => r.body.data.map((p: { id: string }) => p.id) as string[],
+      );
+    // a proposed both: a sees neither; c is the role target, so sees only the invitation.
+    const forA = await ids(a);
+    expect(forA).not.toContain(inv.body.data.proposalId);
+    expect(forA).not.toContain(role.body.data.id);
+    const forC = await ids(c);
+    expect(forC).toContain(inv.body.data.proposalId);
+    expect(forC).not.toContain(role.body.data.id);
+    const list = await read(t, b, '/approvals');
+    const r = list.body.data.find(
+      (p: { id: string }) => p.id === role.body.data.id,
+    );
+    expect(r).toEqual({
+      id: role.body.data.id,
+      kind: 'role',
+      target: { id: c.admin.id, email: expect.any(String) },
+      proposerEmail: a.admin.email,
+      role: 'editor',
+      action: 'grant',
+      reason: 'test',
+      createdAt: expect.any(String),
+      expiresAt: expect.any(String),
+    });
+    const i = list.body.data.find(
+      (p: { id: string }) => p.id === inv.body.data.proposalId,
+    );
+    expect(Object.keys(i).sort()).toEqual([
+      'createdAt',
+      'expiresAt',
+      'id',
+      'kind',
+      'proposerEmail',
+      'target',
+    ]);
+    expect(i.kind).toBe('invitation');
+    // Once approved it leaves the list.
+    expect((await approve(b, role.body.data.id)).body.data.status).toBe(
+      'approved',
+    );
+    expect(await ids(b)).not.toContain(role.body.data.id);
+  });
 });

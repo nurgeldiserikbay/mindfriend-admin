@@ -126,6 +126,12 @@ const MATRIX: {
     allowed: ['security_admin'],
   },
   {
+    name: 'list pending approvals',
+    method: 'get',
+    path: '/approvals',
+    allowed: ['security_admin'],
+  },
+  {
     name: 'create admin',
     method: 'post',
     path: '/admins',
