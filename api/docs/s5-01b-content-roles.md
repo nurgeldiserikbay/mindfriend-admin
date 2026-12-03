@@ -8,6 +8,11 @@ Docs: 17, 24, 29, 31. Migration `0002_content_roles.sql`.
   security admins with fresh step-up; nobody proposes for themselves
   (AA10, PERM06); the approver is neither proposer nor target. Approval
   revokes the target's sessions. Proposals expire (24 h, proposed).
+- `GET /approvals` (C62): pending, unexpired role, invitation and recovery
+  proposals the caller may approve, for security admins. The caller's own
+  proposals and those about the caller are left out; no credentials. The
+  web "Ожидают одобрения" list approves from it, so ids are not passed out
+  of band.
 - At least two usable security admins always remain (AA14): role revocation
   and suspension are serialized and refused below that.
 - `POST /admins/{id}/suspend` (doc 48 suspected compromise): immediate,

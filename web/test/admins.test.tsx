@@ -38,6 +38,7 @@ async function openAdmins(extra: Parameters<typeof fakeServer>[0]) {
         ],
       },
     }),
+    'GET /approvals': () => ({ json: { data: [] } }),
     ...extra,
   });
   renderApp(server.api, fakeWebAuthn());
@@ -50,7 +51,7 @@ async function openAdmins(extra: Parameters<typeof fakeServer>[0]) {
   );
   await screen.findByRole('navigation');
   window.location.hash = '/admins';
-  await screen.findByText('new@example.test');
+  await screen.findAllByText('new@example.test');
   return { user, ...server };
 }
 
@@ -67,21 +68,13 @@ describe('admins (A11)', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('approving an invitation shows the one-time code once, then hides it', async () => {
+  it('proposing an invitation points to the approvals list', async () => {
     const { user, calls } = await openAdmins({
       'POST /auth/invitations': () => ({
         json: {
           data: {
             proposalId: 'p-1',
             status: 'pending',
-            expiresAt: '2026-12-02T00:00:00Z',
-          },
-        },
-      }),
-      'POST /auth/invitations/:id/approve': () => ({
-        json: {
-          data: {
-            credential: 'ONE-TIME-SECRET-VALUE-0123456789abcdef',
             expiresAt: '2026-12-02T00:00:00Z',
           },
         },
@@ -93,24 +86,87 @@ describe('admins (A11)', () => {
       name: 'Приглашение (первый ключ)',
     });
     await user.click(within(panel).getByRole('button', { name: 'Предложить' }));
-    expect(await within(panel).findByText('p-1')).toBeInTheDocument();
+    expect(
+      await within(panel).findByText(/в списке «Ожидают одобрения»/),
+    ).toBeInTheDocument();
     expect(calls.find((c) => c.path === '/auth/invitations')!.body).toEqual({
       targetId: NEW,
     });
-    await user.type(
-      within(panel).getByLabelText('Номер предложения для одобрения'),
-      'p-1',
-    );
-    await user.click(
-      within(panel).getByRole('button', { name: 'Одобрить и выдать код' }),
-    );
+  });
+
+  it('C62 lists pending approvals; approving an invitation shows the code once', async () => {
+    let pending = [
+      {
+        id: 'p-1',
+        kind: 'invitation',
+        target: { id: NEW, email: 'new@example.test' },
+        proposerEmail: 'other@example.test',
+        createdAt: '2026-12-01T00:00:00Z',
+        expiresAt: '2026-12-02T00:00:00Z',
+      },
+      {
+        id: 'r-1',
+        kind: 'role',
+        target: { id: NEW, email: 'new@example.test' },
+        proposerEmail: 'other@example.test',
+        role: 'editor',
+        action: 'grant',
+        reason: 'Новый редактор',
+        createdAt: '2026-12-01T00:00:00Z',
+        expiresAt: '2026-12-02T00:00:00Z',
+      },
+    ];
+    const { user, calls } = await openAdmins({
+      'GET /approvals': () => ({ json: { data: pending } }),
+      'POST /auth/invitations/:id/approve': () => {
+        pending = pending.filter((p) => p.id !== 'p-1');
+        return {
+          json: {
+            data: {
+              credential: 'ONE-TIME-SECRET-VALUE-0123456789abcdef',
+              expiresAt: '2026-12-02T00:00:00Z',
+            },
+          },
+        };
+      },
+      'POST /role-proposals/:id/approve': () => ({
+        json: { data: { status: 'approved' } },
+      }),
+    });
+    const panel = screen.getByRole('region', { name: 'Ожидают одобрения' });
+    expect(
+      await within(panel).findByText('Выдать роль «Редактор»'),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText('Новый редактор')).toBeInTheDocument();
+    const inv = within(panel)
+      .getByText('Приглашение: первый ключ')
+      .closest('tr')!;
+    await user.click(within(inv).getByRole('button', { name: 'Одобрить' }));
     expect(
       await screen.findByText('ONE-TIME-SECRET-VALUE-0123456789abcdef'),
     ).toBeInTheDocument();
+    expect(calls.some((c) => c.path === '/auth/invitations/p-1/approve')).toBe(
+      true,
+    );
+    await waitFor(() =>
+      expect(
+        within(panel).queryByText('Приглашение: первый ключ'),
+      ).not.toBeInTheDocument(),
+    );
     await user.click(screen.getByRole('button', { name: 'Скрыть' }));
     expect(
       screen.queryByText('ONE-TIME-SECRET-VALUE-0123456789abcdef'),
     ).not.toBeInTheDocument();
+    const role = within(panel)
+      .getByText('Выдать роль «Редактор»')
+      .closest('tr')!;
+    await user.click(within(role).getByRole('button', { name: 'Одобрить' }));
+    expect(
+      await within(panel).findByText('Роль изменена.'),
+    ).toBeInTheDocument();
+    expect(calls.some((c) => c.path === '/role-proposals/r-1/approve')).toBe(
+      true,
+    );
   });
 
   it('explains the last-admin refusal for a role revocation', async () => {

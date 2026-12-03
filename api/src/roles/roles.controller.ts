@@ -113,6 +113,68 @@ export class RolesController {
     };
   }
 
+  /**
+   * C62: pending role, invitation and recovery proposals this admin may
+   * approve, so proposal ids are no longer passed out of band. Live ones
+   * only; the caller's own proposals and proposals about the caller are
+   * left out, since the server would refuse them (AA10). No credentials.
+   */
+  @Get('approvals')
+  async approvals(@Req() req: Request) {
+    const ctx = await this.sessions.authenticate(req, {
+      action: 'approval.list',
+      roles: ['security_admin'],
+    });
+    const r = await this.db.pool.query<{
+      id: string;
+      kind: 'role' | 'invitation' | 'recovery';
+      target_id: string;
+      target_email: string;
+      proposer_email: string;
+      role: string | null;
+      action: 'grant' | 'revoke' | null;
+      reason: string | null;
+      created_at: Date;
+      expires_at: Date;
+    }>(
+      `SELECT * FROM (
+         SELECT p.id, 'role' AS kind, p.target_id, t.email AS target_email,
+                pr.email AS proposer_email, p.role, p.action, p.reason,
+                p.created_at, p.expires_at
+           FROM role_proposal p
+           JOIN admin_identity t ON t.id = p.target_id
+           JOIN admin_identity pr ON pr.id = p.proposer_id
+          WHERE p.status = 'pending' AND p.expires_at > now()
+            AND p.proposer_id <> $1 AND p.target_id <> $1
+            AND t.disabled_at IS NULL
+         UNION ALL
+         SELECT p.id, p.purpose, p.target_id, t.email, pr.email,
+                NULL, NULL, NULL, p.created_at, p.expires_at
+           FROM factor_enrollment_proposal p
+           JOIN admin_identity t ON t.id = p.target_id
+           JOIN admin_identity pr ON pr.id = p.proposer_id
+          WHERE p.status = 'pending' AND p.expires_at > now()
+            AND p.purpose IN ('invitation','recovery')
+            AND p.proposer_id <> $1 AND p.target_id <> $1
+            AND t.disabled_at IS NULL
+       ) x ORDER BY created_at, id LIMIT 200`,
+      [ctx.adminId],
+    );
+    return {
+      data: r.rows.map((x) => ({
+        id: x.id,
+        kind: x.kind,
+        target: { id: x.target_id, email: x.target_email },
+        proposerEmail: x.proposer_email,
+        ...(x.kind === 'role'
+          ? { role: x.role, action: x.action, reason: x.reason }
+          : {}),
+        createdAt: x.created_at.toISOString(),
+        expiresAt: x.expires_at.toISOString(),
+      })),
+    };
+  }
+
   @Post('admins/:id/role-proposals')
   @HttpCode(200)
   async propose(
