@@ -1,6 +1,8 @@
 import { canonicalJson } from '../common/canonical';
 import type { Db } from '../db/database';
 import type { CardBody } from '../content/schemas';
+import { Errors } from '../common/errors';
+import { expiredEntries, type SafetyEntry } from '../safety/schemas';
 import type { ContentKeyring } from './signer';
 
 export const CATALOG_FORMAT = 'mindfriend.catalog/1';
@@ -38,6 +40,57 @@ export interface CatalogDocument {
   revocations: CatalogRevocation[];
   /** INF07: content keys revoked for good; absent when none. */
   revokedKeyIds?: string[];
+  /** A10: the published safety resource directory; absent before the first. */
+  safetyDirectory?: SafetyDirectoryPackage;
+}
+
+export interface SafetyDirectoryPackage {
+  revision: number;
+  contentHash: string;
+  publishedAt: string;
+  entries: SafetyEntry[];
+}
+
+/**
+ * ADM11: a release that adds or renews content is refused while the live
+ * safety directory has approved entries past their expiry. Retire and
+ * revoke never wait for this: withdrawing content always goes out.
+ */
+export async function assertDirectoryCurrent(c: Db): Promise<void> {
+  const d = await liveDirectory(c);
+  if (!d) return;
+  const now = (await c.query<{ now: Date }>('SELECT now()')).rows[0]!.now;
+  if (expiredEntries(d.entries, now).length > 0) {
+    throw Errors.conflict(
+      'resource_expired',
+      'Safety resources expired; verify and publish the directory first',
+    );
+  }
+}
+
+/** The live (published) safety directory revision, if any. */
+export async function liveDirectory(
+  c: Db,
+): Promise<SafetyDirectoryPackage | null> {
+  const r = (
+    await c.query<{
+      revision: number;
+      content_hash: string;
+      published_at: Date;
+      entries: SafetyEntry[];
+    }>(
+      `SELECT revision, content_hash, published_at, entries FROM safety_directory
+        WHERE status = 'published'`,
+    )
+  ).rows[0];
+  return r
+    ? {
+        revision: r.revision,
+        contentHash: r.content_hash,
+        publishedAt: r.published_at.toISOString(),
+        entries: r.entries,
+      }
+    : null;
 }
 
 export interface SignedCatalog {
@@ -119,6 +172,7 @@ export async function writeRelease(
         WHERE revoked_at IS NOT NULL ORDER BY revoked_at, program_id, locale`,
     )
   ).rows;
+  const directory = await liveDirectory(c);
   const doc: CatalogDocument = {
     format: CATALOG_FORMAT,
     sequence: seq,
@@ -148,6 +202,7 @@ export async function writeRelease(
     ...(keyring.revokedKeyIds.length > 0
       ? { revokedKeyIds: keyring.revokedKeyIds }
       : {}),
+    ...(directory ? { safetyDirectory: directory } : {}),
   };
   const body = canonicalJson(doc);
   if (!keyring.online) {

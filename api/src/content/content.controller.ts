@@ -21,7 +21,7 @@ import { parse, parseId } from '../common/validation';
 import { Config } from '../config';
 import { Database, Db } from '../db/database';
 import { CONFIG, DATABASE, SIGNER } from '../tokens';
-import { writeRelease } from '../catalog/catalog';
+import { assertDirectoryCurrent, writeRelease } from '../catalog/catalog';
 import type { ContentKeyring } from '../catalog/signer';
 import { CardBody, DraftBody, ListQuery, Review, Transition } from './schemas';
 import { z } from 'zod';
@@ -592,6 +592,7 @@ export class ContentController {
             [id],
           )
         ).rows[0]!;
+        await assertDirectoryCurrent(c);
         await this.event(c, n, ctx.adminId, 'publish', b.reason);
         await this.release(c);
         return { data: view(n) };

@@ -8,7 +8,12 @@ export function parse<T extends z.ZodType>(
   const r = schema.safeParse(value);
   if (!r.success) {
     throw Errors.invalid(
-      r.error.issues.map((i) => ({ path: i.path.join('.'), code: i.code })),
+      r.error.issues.map((i) => ({
+        path: i.path.join('.'),
+        code: i.code,
+        // Our own rule codes only; never zod's text, which may echo input.
+        ...(i.code === 'custom' ? { rule: i.message } : {}),
+      })),
     );
   }
   return r.data;
