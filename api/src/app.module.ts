@@ -12,7 +12,7 @@ import { Config } from './config';
 import { Database } from './db/database';
 import { ProbeController } from './health/health.controller';
 import { CatalogController } from './catalog/catalog.controller';
-import { EnvSigner } from './catalog/signer';
+import { keyringFromConfig } from './catalog/signer';
 import { CONFIG, DATABASE, SIGNER } from './tokens';
 
 export interface AppDeps {
@@ -42,10 +42,7 @@ export class AppModule {
         { provide: DATABASE, useValue: database },
         {
           provide: SIGNER,
-          useValue: new EnvSigner(
-            deps.config.CONTENT_SIGNING_KEY_ID,
-            deps.config.CONTENT_SIGNING_KEY,
-          ),
+          useValue: keyringFromConfig(deps.config),
         },
         { provide: APP_FILTER, useClass: ErrorFilter },
         SessionService,

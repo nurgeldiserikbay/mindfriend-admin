@@ -22,7 +22,7 @@ import { Config } from '../config';
 import { Database, Db } from '../db/database';
 import { CONFIG, DATABASE, SIGNER } from '../tokens';
 import { writeRelease } from '../catalog/catalog';
-import type { ContentSigner } from '../catalog/signer';
+import type { ContentKeyring } from '../catalog/signer';
 import { CardBody, DraftBody, ListQuery, Review, Transition } from './schemas';
 import { z } from 'zod';
 
@@ -81,12 +81,12 @@ export class ContentController {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(CONFIG) private readonly config: Config,
-    @Inject(SIGNER) private readonly signer: ContentSigner,
+    @Inject(SIGNER) private readonly keyring: ContentKeyring,
     private readonly sessions: SessionService,
   ) {}
 
   private release(c: Db) {
-    return writeRelease(c, this.signer, this.config.CATALOG_TTL_MS);
+    return writeRelease(c, this.keyring, this.config.CATALOG_TTL_MS);
   }
 
   private async lock(c: Db, id: string): Promise<Row> {

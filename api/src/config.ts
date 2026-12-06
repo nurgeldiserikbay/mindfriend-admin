@@ -28,9 +28,20 @@ const schema = z.object({
   ADMIN_IP_CHALLENGES_PER_10MIN: z.coerce.number().int().positive().default(30),
   ADMIN_IP_VERIFIES_PER_10MIN: z.coerce.number().int().positive().default(60),
   DB_PROBE_TIMEOUT_MS: ms.default(1000),
-  /** Ed25519 PKCS#8 DER, base64. Not allowed in production (key custody is an owner decision). */
-  CONTENT_SIGNING_KEY: z.string().min(1),
-  CONTENT_SIGNING_KEY_ID: z.string().regex(/^[a-z0-9-]{1,64}$/),
+  /**
+   * INF07/ADR-30: `env` signs with a private key from the environment
+   * (development and CI only); `detached` holds public keys only and waits
+   * for an offline signature (required in production).
+   */
+  CONTENT_SIGNING_MODE: z.enum(['env', 'detached']).default('env'),
+  /** Ed25519 PKCS#8 DER, base64; `env` mode only, never in production. */
+  CONTENT_SIGNING_KEY: z.string().min(1).optional(),
+  CONTENT_SIGNING_KEY_ID: z
+    .string()
+    .regex(/^[a-z0-9-]{1,64}$/)
+    .optional(),
+  /** Public keyring JSON, see `keyringFromConfig` (signer.ts). */
+  CONTENT_KEYS: z.string().min(2).optional(),
   /** A catalog not refreshed within this window is stale on clients (proposed). */
   CATALOG_TTL_MS: ms.default(30 * 24 * 3600_000),
 });
@@ -49,9 +60,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   ) {
     throw new Error('ADMIN_RP_ID must be the origin host or a parent domain');
   }
-  if (config.NODE_ENV === 'production') {
+  if (
+    config.NODE_ENV === 'production' &&
+    (config.CONTENT_SIGNING_MODE !== 'detached' || config.CONTENT_SIGNING_KEY)
+  ) {
     throw new Error(
-      'content signing keys from the environment are not allowed in production; key custody (KMS/HSM) is an owner decision',
+      'production signs content offline: set CONTENT_SIGNING_MODE=detached and no private key (ADR-30)',
     );
   }
   if (config.ADMIN_IDLE_MS > config.ADMIN_ABSOLUTE_MS) {

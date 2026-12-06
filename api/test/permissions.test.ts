@@ -186,6 +186,32 @@ const MATRIX: {
     path: '/catalog/releases/latest',
     allowed: ['publisher', 'security_admin', 'auditor'],
   },
+  {
+    name: 'content keys',
+    method: 'get',
+    path: '/catalog/keys',
+    allowed: ['publisher', 'security_admin', 'auditor'],
+  },
+  {
+    name: 'pending release',
+    method: 'get',
+    path: '/catalog/releases/pending',
+    allowed: ['publisher', 'security_admin', 'auditor'],
+  },
+  {
+    name: 'upload release signature',
+    method: 'post',
+    path: '/catalog/releases/9/signature',
+    body: { signature: 'A'.repeat(86) },
+    allowed: ['publisher', 'security_admin'],
+  },
+  {
+    name: 'reissue release',
+    method: 'post',
+    path: '/catalog/releases',
+    body: { reason: 'x' },
+    allowed: ['security_admin'],
+  },
 ];
 
 describe('PERM01 role/action matrix', () => {
