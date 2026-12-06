@@ -57,7 +57,25 @@ test('config refuses http origins in production and mismatched RP IDs', () => {
     /RP_ID/,
   );
   expect(loadConfig(base).ADMIN_IDLE_MS).toBe(15 * 60_000);
+  // INF07/ADR-30: production holds public keys only and signs offline.
   expect(() => loadConfig({ ...base, NODE_ENV: 'production' })).toThrow(
-    /owner decision/,
+    /detached/,
   );
+  expect(() =>
+    loadConfig({
+      ...base,
+      NODE_ENV: 'production',
+      CONTENT_SIGNING_MODE: 'detached',
+    }),
+  ).toThrow(/detached/);
+  const { CONTENT_SIGNING_KEY: _k, ...noKey } = base;
+  void _k;
+  expect(
+    loadConfig({
+      ...noKey,
+      NODE_ENV: 'production',
+      CONTENT_SIGNING_MODE: 'detached',
+      CONTENT_KEYS: '{}',
+    }).CONTENT_SIGNING_MODE,
+  ).toBe('detached');
 });

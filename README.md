@@ -25,3 +25,10 @@ The first two security administrators come from the offline bootstrap
 ceremony: `npm run bootstrap -- <email>` prints a single-use enrollment
 credential to hand over out of band. It stops working for good once two
 security admins have registered security keys. See `api/docs/s5-01a-auth.md`.
+
+## Content signing keys (INF07)
+
+Production signs catalog releases offline: `CONTENT_SIGNING_MODE=detached`
+with public keys in `CONTENT_KEYS`; the private key never reaches the
+service. Ceremony, signing, rotation and revocation:
+`api/docs/inf07-content-keys.md`. Offline tool: `npm run content-key`.

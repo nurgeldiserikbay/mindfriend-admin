@@ -17,7 +17,8 @@
     "format:check": "prettier --check \"{src,test}/**/*.ts\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "jest --runInBand",
-    "export-catalog": "node dist/catalog/export-cli.js"
+    "export-catalog": "node dist/catalog/export-cli.js",
+    "content-key": "node dist/catalog/content-key-cli.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",

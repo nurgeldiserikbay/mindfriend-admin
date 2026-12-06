@@ -32,6 +32,9 @@ function url(user: string, db: string): string {
 /** Test-only Ed25519 content key, generated per process. */
 const contentKey = generateKeyPairSync('ed25519');
 export const CONTENT_KEY_ID = 'test-1';
+export const CONTENT_PRIVATE_KEY = contentKey.privateKey
+  .export({ format: 'der', type: 'pkcs8' })
+  .toString('base64');
 export const CONTENT_PUBLIC_KEYS: Record<string, string> = {
   [CONTENT_KEY_ID]: contentKey.publicKey
     .export({ format: 'der', type: 'spki' })
@@ -79,6 +82,7 @@ export async function createTestApp(
   const root = new Client({ connectionString: rootUrl.toString() });
   await root.connect();
   const apiUrl = url('mfa_api', name);
+  const detached = env.CONTENT_SIGNING_MODE === 'detached';
   const config = loadConfig({
     NODE_ENV: 'test',
     DATABASE_URL_ADMIN: apiUrl,
@@ -87,10 +91,12 @@ export async function createTestApp(
     ADMIN_ORIGIN: ORIGIN,
     ADMIN_IP_CHALLENGES_PER_10MIN: '10000',
     ADMIN_IP_VERIFIES_PER_10MIN: '10000',
-    CONTENT_SIGNING_KEY: contentKey.privateKey
-      .export({ format: 'der', type: 'pkcs8' })
-      .toString('base64'),
-    CONTENT_SIGNING_KEY_ID: CONTENT_KEY_ID,
+    ...(detached
+      ? {}
+      : {
+          CONTENT_SIGNING_KEY: CONTENT_PRIVATE_KEY,
+          CONTENT_SIGNING_KEY_ID: CONTENT_KEY_ID,
+        }),
     ...env,
   });
   const database = Database.connect(apiUrl);

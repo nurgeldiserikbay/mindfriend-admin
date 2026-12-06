@@ -1,7 +1,7 @@
 import { canonicalJson } from '../common/canonical';
 import type { Db } from '../db/database';
 import type { CardBody } from '../content/schemas';
-import type { ContentSigner } from './signer';
+import type { ContentKeyring } from './signer';
 
 export const CATALOG_FORMAT = 'mindfriend.catalog/1';
 
@@ -36,6 +36,8 @@ export interface CatalogDocument {
   keyId: string;
   packages: CatalogPackage[];
   revocations: CatalogRevocation[];
+  /** INF07: content keys revoked for good; absent when none. */
+  revokedKeyIds?: string[];
 }
 
 export interface SignedCatalog {
@@ -44,15 +46,25 @@ export interface SignedCatalog {
   keyId: string;
 }
 
+export interface PendingRelease {
+  sequence: number;
+  body: string;
+  keyId: string;
+  issuedAt: string;
+  expiresAt: string;
+}
+
 /**
- * Writes the next signed release from the live publication state. Runs in the
+ * Writes the next release from the live publication state. Runs in the
  * publish/retire/revoke transaction under a global lock, so sequences are
  * gapless and every state change is signed before it commits. Revocations are
  * kept forever so a revoked hash can never come back (ADM04, ADM12).
+ * With an online key (`env` mode) it is signed at once; in `detached` mode it
+ * waits in catalog_release_pending for the offline signature (ADR-30).
  */
 export async function writeRelease(
   c: Db,
-  signer: ContentSigner,
+  keyring: ContentKeyring,
   ttlMs: number,
 ): Promise<CatalogDocument> {
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 3))', [
@@ -60,7 +72,9 @@ export async function writeRelease(
   ]);
   const seq = (
     await c.query<{ next: number }>(
-      'SELECT COALESCE(max(sequence), 0) + 1 AS next FROM catalog_release',
+      `SELECT GREATEST(
+                (SELECT COALESCE(max(sequence), 0) FROM catalog_release),
+                (SELECT COALESCE(max(sequence), 0) FROM catalog_release_pending)) + 1 AS next`,
     )
   ).rows[0]!.next;
   const now = (
@@ -110,7 +124,7 @@ export async function writeRelease(
     sequence: seq,
     issuedAt: now.now.toISOString(),
     expiresAt: now.until.toISOString(),
-    keyId: signer.keyId,
+    keyId: keyring.activeKeyId,
     packages: packages.map((p) => ({
       programId: p.program_id,
       locale: p.locale,
@@ -131,15 +145,114 @@ export async function writeRelease(
       contentHash: r.content_hash,
       revokedAt: r.revoked_at.toISOString(),
     })),
+    ...(keyring.revokedKeyIds.length > 0
+      ? { revokedKeyIds: keyring.revokedKeyIds }
+      : {}),
   };
   const body = canonicalJson(doc);
-  const signature = signer.sign(Buffer.from(body, 'utf8'));
+  if (!keyring.online) {
+    await c.query(
+      `INSERT INTO catalog_release_pending(sequence, body, key_id, issued_at, expires_at)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [seq, body, doc.keyId, now.now, now.until],
+    );
+    return doc;
+  }
+  const signature = keyring.online.sign(Buffer.from(body, 'utf8'));
   await c.query(
     `INSERT INTO catalog_release(sequence, body, signature, key_id, issued_at, expires_at)
      VALUES ($1, $2, $3, $4, $5, $6)`,
-    [seq, body, signature, signer.keyId, now.now, now.until],
+    [seq, body, signature, doc.keyId, now.now, now.until],
   );
   return doc;
+}
+
+/** The newest pending body when it is newer than every signed release. */
+export async function pendingRelease(c: Db): Promise<PendingRelease | null> {
+  const r = (
+    await c.query<{
+      sequence: string;
+      body: string;
+      key_id: string;
+      issued_at: Date;
+      expires_at: Date;
+    }>(
+      `SELECT p.sequence, p.body, p.key_id, p.issued_at, p.expires_at
+         FROM catalog_release_pending p
+        WHERE p.sequence > (SELECT COALESCE(max(sequence), 0) FROM catalog_release)
+        ORDER BY p.sequence DESC LIMIT 1`,
+    )
+  ).rows[0];
+  return r
+    ? {
+        sequence: Number(r.sequence),
+        body: r.body,
+        keyId: r.key_id,
+        issuedAt: r.issued_at.toISOString(),
+        expiresAt: r.expires_at.toISOString(),
+      }
+    : null;
+}
+
+export class SignatureRefused extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
+/**
+ * Accepts the offline signature for pending [sequence]: only the newest
+ * pending body, only by the key that is active now, only before it expires,
+ * and only if it verifies over the exact stored bytes. A repeat of the same
+ * accepted signature is a no-op.
+ */
+export async function acceptSignature(
+  c: Db,
+  keyring: ContentKeyring,
+  sequence: number,
+  signature: string,
+): Promise<{ sequence: number; keyId: string; repeated: boolean }> {
+  await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 3))', [
+    'catalog',
+  ]);
+  const signed = (
+    await c.query<{ signature: string; key_id: string }>(
+      'SELECT signature, key_id FROM catalog_release WHERE sequence = $1',
+      [sequence],
+    )
+  ).rows[0];
+  if (signed) {
+    if (signed.signature === signature) {
+      return { sequence, keyId: signed.key_id, repeated: true };
+    }
+    throw new SignatureRefused('already_signed');
+  }
+  const p = await pendingRelease(c);
+  const row = (
+    await c.query<{ sequence: string }>(
+      'SELECT sequence FROM catalog_release_pending WHERE sequence = $1',
+      [sequence],
+    )
+  ).rows[0];
+  if (!row) throw new SignatureRefused('not_found');
+  if (!p || p.sequence !== sequence) throw new SignatureRefused('superseded');
+  if (p.keyId !== keyring.activeKeyId)
+    throw new SignatureRefused('key_changed');
+  const live = (
+    await c.query<{ live: boolean }>('SELECT $1::timestamptz > now() AS live', [
+      p.expiresAt,
+    ])
+  ).rows[0]!.live;
+  if (!live) throw new SignatureRefused('expired');
+  if (!keyring.verifyActive(p.keyId, p.body, signature)) {
+    throw new SignatureRefused('bad_signature');
+  }
+  await c.query(
+    `INSERT INTO catalog_release(sequence, body, signature, key_id, issued_at, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [sequence, p.body, signature, p.keyId, p.issuedAt, p.expiresAt],
+  );
+  return { sequence, keyId: p.keyId, repeated: false };
 }
 
 export async function latestRelease(c: Db): Promise<SignedCatalog | null> {

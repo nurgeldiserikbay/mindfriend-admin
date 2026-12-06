@@ -35,6 +35,11 @@ const byCode: Record<string, string> = {
   proposal_expired: 'Срок предложения истёк.',
   no_change: 'Изменений нет.',
   exists: 'Такая учётная запись уже существует.',
+  bad_signature: 'Подпись не подходит к активному ключу.',
+  superseded: 'Есть более новый выпуск. Подпишите его.',
+  key_changed: 'Активный ключ сменился. Перевыпустите каталог.',
+  expired: 'Срок выпуска истёк до подписи. Перевыпустите каталог.',
+  already_signed: 'Этот выпуск уже подписан другой подписью.',
 };
 
 /** User-facing text: never the raw server message or stack. */
