@@ -20,6 +20,7 @@ import { Database } from '../db/database';
 import { CONFIG, DATABASE, SIGNER } from '../tokens';
 import {
   acceptSignature,
+  assertDirectoryCurrent,
   latestRelease,
   pendingRelease,
   SignatureRefused,
@@ -166,6 +167,7 @@ export class CatalogController {
       'catalog.reissue',
       b,
       async (c) => {
+        await assertDirectoryCurrent(c);
         const doc = await writeRelease(
           c,
           this.keyring,

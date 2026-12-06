@@ -12,6 +12,7 @@ import { Enroll } from './screens/Enroll';
 import { Factors } from './screens/Factors';
 import { Login } from './screens/Login';
 import { Releases } from './screens/Releases';
+import { Safety } from './screens/Safety';
 import { Tickets } from './screens/Tickets';
 
 function useHash() {
@@ -33,6 +34,11 @@ const sections: { path: string; title: string; roles?: string[] }[] = [
   {
     path: '/drafts',
     title: 'Контент',
+    roles: ['editor', 'reviewer', 'publisher', 'auditor'],
+  },
+  {
+    path: '/safety',
+    title: 'Ресурсы безопасности',
     roles: ['editor', 'reviewer', 'publisher', 'auditor'],
   },
   {
@@ -101,6 +107,7 @@ export function App({
   else if (hash.startsWith('/drafts/'))
     screen = <DraftDetail id={hash.slice(8)} />;
   else if (hash === '/releases') screen = <Releases />;
+  else if (hash === '/safety') screen = <Safety />;
   else if (hash === '/admins') screen = <Admins />;
   else if (hash === '/audit') screen = <Audit />;
   else if (hash === '/tickets') screen = <Tickets />;

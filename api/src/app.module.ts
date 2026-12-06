@@ -12,6 +12,7 @@ import { Config } from './config';
 import { Database } from './db/database';
 import { ProbeController } from './health/health.controller';
 import { CatalogController } from './catalog/catalog.controller';
+import { SafetyController } from './safety/safety.controller';
 import { keyringFromConfig } from './catalog/signer';
 import { CONFIG, DATABASE, SIGNER } from './tokens';
 
@@ -36,6 +37,7 @@ export class AppModule {
         ContentController,
         OperationsController,
         CatalogController,
+        SafetyController,
       ],
       providers: [
         { provide: CONFIG, useValue: deps.config },

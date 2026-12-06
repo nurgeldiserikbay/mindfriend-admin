@@ -3,7 +3,7 @@ import { z } from 'zod';
 const id = z.string().regex(/^[A-Z0-9_-]{1,32}$/);
 
 /** Plain text: no control characters other than line breaks, no markup. */
-const text = (max: number) =>
+export const text = (max: number) =>
   z
     .string()
     .trim()

@@ -40,7 +40,7 @@ const exact = { revision: 1, hash: '0'.repeat(64), reason: 'x' };
 /** PERM01: every role against every action; allowed roles from doc 31. */
 const MATRIX: {
   name: string;
-  method: 'get' | 'post' | 'patch' | 'delete';
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete';
   path: string;
   body?: unknown;
   allowed: RoleName[];
@@ -204,6 +204,45 @@ const MATRIX: {
     path: '/catalog/releases/9/signature',
     body: { signature: 'A'.repeat(86) },
     allowed: ['publisher', 'security_admin'],
+  },
+  {
+    name: 'read safety directory',
+    method: 'get',
+    path: '/safety/directory',
+    allowed: ['editor', 'reviewer', 'publisher', 'auditor'],
+  },
+  {
+    name: 'save safety directory',
+    method: 'put',
+    path: '/safety/directory',
+    body: { baseRevision: 99, entries: [] },
+    allowed: ['editor'],
+  },
+  {
+    name: 'submit safety directory',
+    method: 'post',
+    path: '/safety/directory/9/submit',
+    body: { hash: '0'.repeat(64) },
+    allowed: ['editor'],
+  },
+  {
+    name: 'review safety directory',
+    method: 'post',
+    path: '/safety/directory/9/reviews',
+    body: {
+      hash: '0'.repeat(64),
+      kind: 'clinical',
+      decision: 'approve',
+      reason: 'x',
+    },
+    allowed: ['reviewer'],
+  },
+  {
+    name: 'publish safety directory',
+    method: 'post',
+    path: '/safety/directory/9/publish',
+    body: { hash: '0'.repeat(64), reason: 'x' },
+    allowed: ['publisher'],
   },
   {
     name: 'reissue release',
